@@ -32,6 +32,10 @@ fn clamp_char_boundary(s: &str, index: usize) -> usize {
     pos
 }
 
+fn strip_control_chars(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect()
+}
+
 pub fn format_response(response: GeminiResponse) -> FormattedResponse {
     let candidate = match response.response.candidates.first() {
         Some(c) => c,
@@ -88,15 +92,20 @@ pub fn format_response(response: GeminiResponse) -> FormattedResponse {
         body.insert_str(pos, &marker);
     }
 
+    let has_supports = !metadata.grounding_supports.is_empty();
     let source_lines: Vec<String> = chunks
         .iter()
         .enumerate()
-        .filter(|(i, _)| cited_indices.is_empty() || cited_indices.contains(i))
+        .filter(|(i, _)| !has_supports || cited_indices.contains(i))
         .filter_map(|(i, chunk)| {
-            chunk
-                .web
-                .as_ref()
-                .map(|web| format!("[{}] {} ({})", i + 1, web.title, web.uri))
+            chunk.web.as_ref().map(|web| {
+                format!(
+                    "[{}] {} ({})",
+                    i + 1,
+                    strip_control_chars(&web.title),
+                    strip_control_chars(&web.uri)
+                )
+            })
         })
         .collect();
 
@@ -263,6 +272,68 @@ mod tests {
         let out = format_response(parsed);
         assert_eq!(out.body, "No search results found.");
         assert_eq!(out.sources, None);
+    }
+
+    #[test]
+    fn supports_with_only_invalid_indices_do_not_list_uncited_chunks() {
+        let raw = json!({
+            "response": {
+                "candidates": [{
+                    "content": {
+                        "role": "model",
+                        "parts": [{ "text": "Answer." }]
+                    },
+                    "groundingMetadata": {
+                        "groundingChunks": [
+                            { "web": { "title": "unused", "uri": "https://unused" } }
+                        ],
+                        "groundingSupports": [
+                            { "segment": { "endIndex": 7 }, "groundingChunkIndices": [99] }
+                        ]
+                    }
+                }]
+            }
+        });
+
+        let parsed: GeminiResponse = serde_json::from_value(raw).unwrap();
+        let out = format_response(parsed);
+        assert_eq!(out.body, "Answer.");
+        assert_eq!(out.sources, None);
+    }
+
+    #[test]
+    fn strips_terminal_control_chars_from_sources() {
+        let raw = json!({
+            "response": {
+                "candidates": [{
+                    "content": {
+                        "role": "model",
+                        "parts": [{ "text": "Answer." }]
+                    },
+                    "groundingMetadata": {
+                        "groundingChunks": [
+                            {
+                                "web": {
+                                    "title": "news\u{001b}[31m.com\r\nfake",
+                                    "uri": "https://example.com/\u{0007}\u{009b}31m"
+                                }
+                            }
+                        ],
+                        "groundingSupports": [
+                            { "segment": { "endIndex": 7 }, "groundingChunkIndices": [0] }
+                        ]
+                    }
+                }]
+            }
+        });
+
+        let parsed: GeminiResponse = serde_json::from_value(raw).unwrap();
+        let out = format_response(parsed);
+        assert_eq!(out.body, "Answer.[1]");
+        assert_eq!(
+            out.sources.as_deref(),
+            Some("Sources:\n[1] news[31m.comfake (https://example.com/31m)")
+        );
     }
 
     #[test]
