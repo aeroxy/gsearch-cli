@@ -4,14 +4,25 @@ use reqwest::Client;
 use std::hash::{Hash, Hasher};
 use std::collections::hash_map::DefaultHasher;
 
+use crate::auth::ANTIGRAVITY_USER_AGENT;
+
+// Intentionally does not mention citations: instructing Gemini not to cite
+// causes Google to drop `groundingChunks` on flash-lite models.
+const SEARCH_SYSTEM_PROMPT: &str = "You are a web search assistant. Answer the query factually from the Google Search results. Give the specifics the results contain - names, numbers, dates, versions, and exact wording where it matters - rather than a summary of them. If the results do not answer part of the query, say so.";
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Part {
+    #[serde(default)]
     pub text: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thought: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Content {
+    #[serde(default)]
     pub role: String,
+    #[serde(default)]
     pub parts: Vec<Part>,
 }
 
@@ -27,6 +38,7 @@ pub struct Tool {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeminiRequestInner {
+    pub system_instruction: Content,
     pub contents: Vec<Content>,
     pub tools: Vec<Tool>,
     pub session_id: String,
@@ -51,7 +63,9 @@ pub struct GroundingChunk {
 
 #[derive(Debug, Serialize, Deserialize, Default, Clone)]
 pub struct WebSource {
+    #[serde(default)]
     pub uri: String,
+    #[serde(default)]
     pub title: String,
 }
 
@@ -115,8 +129,7 @@ impl ApiClient {
             builder = builder.danger_accept_invalid_certs(true);
         }
 
-        let user_agent = "antigravity/cli/1.0.9 darwin/arm64".to_string();
-        builder = builder.user_agent(user_agent);
+        builder = builder.user_agent(ANTIGRAVITY_USER_AGENT);
 
         Self {
             client: builder.build().unwrap_or_else(|_| Client::new()),
@@ -128,9 +141,10 @@ impl ApiClient {
     pub async fn search(&self, query: &str) -> Result<GeminiResponse> {
         let endpoint = "https://daily-cloudcode-pa.googleapis.com/v1internal:generateContent";
         
-        // Retrieve model from GSEARCH_MODEL env var or default to gemini-3.1-flash-lite
+        // Retrieve model from GSEARCH_MODEL env var or default to gemini-3.5-flash-lite
+        // (Antigravity's own `webSearchModelIds` choice).
         let model = std::env::var("GSEARCH_MODEL")
-            .unwrap_or_else(|_| "gemini-3.1-flash-lite".to_string());
+            .unwrap_or_else(|_| "gemini-3.5-flash-lite".to_string());
 
         let request_id = format!("agent-{}", uuid_v4_short());
 
@@ -146,9 +160,19 @@ impl ApiClient {
             request_type: "agent".to_string(),
             request_id,
             request: GeminiRequestInner {
+                system_instruction: Content {
+                    role: "user".to_string(),
+                    parts: vec![Part {
+                        text: SEARCH_SYSTEM_PROMPT.to_string(),
+                        thought: false,
+                    }],
+                },
                 contents: vec![Content {
                     role: "user".to_string(),
-                    parts: vec![Part { text: query.to_string() }],
+                    parts: vec![Part {
+                        text: query.to_string(),
+                        thought: false,
+                    }],
                 }],
                 tools: vec![Tool { google_search: Some(GoogleSearch {}) }],
                 session_id,

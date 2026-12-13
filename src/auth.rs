@@ -23,7 +23,8 @@ const CODE_ASSIST_VERSION: &str = "v1internal";
 
 const CALLBACK_PORT: u16 = 51121;
 const CALLBACK_PATH: &str = "/oauth-callback";
-const ANTIGRAVITY_USER_AGENT: &str = "antigravity/cli/1.0.9 darwin/arm64";
+pub const ANTIGRAVITY_USER_AGENT: &str =
+    "antigravity/cli/1.0.15 (aidev_client; os_type=darwin; arch=arm64; auth_method=consumer)";
 
 const LOGIN_TIMEOUT_SECS: u64 = 300;
 const ONBOARD_TIMEOUT_SECS: u64 = 30;

@@ -60,9 +60,12 @@ async fn main() -> Result<()> {
             let formatted = format_response(response);
             println!();
             if stdout().is_terminal() {
-                termimad::print_text(&formatted);
+                termimad::print_text(&formatted.body);
+                if let Some(sources) = &formatted.sources {
+                    println!("\n{}", sources);
+                }
             } else {
-                println!("{}", formatted);
+                println!("{}", formatted.plain());
             }
         }
         Err(e) => {
