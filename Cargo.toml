@@ -1,6 +1,6 @@
 [package]
 name = "gsearch-cli"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "Standalone Google Search CLI powered by Gemini API, sharing auth with Gemini CLI."
 authors = ["Aero <aero.windwalker@gmail.com>"]
