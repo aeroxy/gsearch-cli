@@ -23,7 +23,7 @@ src/
 - **Key Mechanics**:
   - **Project ID**: The Google Cloud Project ID is resolved during the OAuth login flow and stored inside the credentials file to avoid per-search resolution latency.
   - **`search`**: Executes the `v1internal:generateContent` request, ensuring `googleSearch` tools are injected into the payload. The envelope wraps request metadata (`requestType: "agent"`, `userAgent: "antigravity"`, `requestId`, `sessionId`) required by the Antigravity backend.
-  - **User-Agent**: The client sends `antigravity/cli/1.0.9 darwin/arm64` matching Antigravity CLI request signatures.
+  - **User-Agent**: The client sends `antigravity/cli/1.0.15 (aidev_client; os_type=darwin; arch=arm64; auth_method=consumer)` matching Antigravity CLI request signatures.
   - **Proxy Support**: The `reqwest::Client` is built to conditionally accept invalid certs if `HTTPS_PROXY` is present, allowing it to bypass Zscaler/corporate MITM issues.
 
 ## 3. `src/auth.rs`
